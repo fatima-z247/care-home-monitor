@@ -38,6 +38,13 @@
     // Room furniture, doors and shared lounge furniture are illustrative and not sensor readings.
     [['rect',18,35,43,78],['rect',139,47,44,27],['rect',343,35,43,78],['rect',219,49,44,27],['rect',422,35,43,78],['rect',535,88,44,27],['rect',55,244,105,30],['rect',485,237,78,46]].forEach(([tag,x,y,w,h])=>addSvg(svg,tag,{x,y,width:w,height:h,rx:5,class:'furniture'}));
     [100,300,500].forEach(x=>addSvg(svg,'line',{x1:x,y1:120,x2:x,y2:130,stroke:'#fff','stroke-width':5}));
+    // Room-door markers use the actual room door sensor readings from the live feed.
+    residents.forEach(r=>{
+      const x=({A:100,B:300,C:500})[r.room], state=r.door;
+      const color=state==='open'?'#c34747':state==='closed'?'#27845d':'#8795a1';
+      addSvg(svg,'circle',{cx:x,cy:120,r:8,fill:color,stroke:'#fff','stroke-width':2});
+      addSvg(svg,'text',{x,y:109,'text-anchor':'middle',class:'door-map-label'},state==='open'?'OPEN':state==='closed'?'CLOSED':'NO DATA');
+    });
     if(!residents.some(r=>r.position)){addSvg(svg,'text',{x:300,y:290,'text-anchor':'middle',class:'area-label'},'Resident positions appear when live data arrives');}
     residents.forEach(r=>{
       if(!r.position || r.position.x<0 || r.position.x>600 || r.position.y<0 || r.position.y>330)return;
@@ -54,7 +61,9 @@
     const name=el('div');name.append(el('div','resident-name',r.name),el('div','resident-room','Room '+r.room+' · '+(r.where||'Location unknown')));
     head.append(name,el('span','status-chip '+statusClass(r.level),statusWord(r.level)));card.append(head);
     const reason=(r.reasons||[]).slice(0,2).join(' · ')|| (r.level==='green'?'No current concerns reported':'Waiting for sensor readings');
-    card.append(el('p','resident-reason '+(r.level==='red'?'red':''),reason));
+    const priority=r.level==='red'?'HIGH':r.level==='amber'?'REVIEW':'ROUTINE';
+    card.append(el('p','resident-reason '+(r.level==='red'?'red':''),'Priority: '+priority+' — '+reason));
+    if(r.position) card.append(el('p','resident-reason','Last reported position: '+Math.round(r.position.x)+', '+Math.round(r.position.y)+' · '+(r.where||'area unknown')));
     const details=el('div','resident-details');
     [['BED',r.bed],['DOOR',r.door],['KETTLE',r.kettle],['PILLBOX',r.pillbox]].forEach(([label,value])=>{const d=el('div','detail-cell');d.append(el('small','',label),el('strong','',value||'No reading'));details.append(d);});
     card.append(details);
@@ -97,7 +106,9 @@
     else if(needs){bannerTitle.textContent='Some residents need attention';bannerText.textContent='Review the resident cards and open alerts, then follow your care-home procedures.';bannerTag.textContent='REVIEW';}
     else{bannerTitle.textContent='Live monitoring data is being received';bannerText.textContent='No current concerns are reported by the available sensors. Continue all scheduled and call-bell checks.';bannerTag.textContent='FEED CONNECTED';}
     drawMap($('overviewMap'),residents);drawMap($('fullMap'),residents);
-    $('overviewResidents').replaceChildren(...residents.map(residentCard));$('allResidents').replaceChildren(...residents.map(residentCard));
+    const priorityOrder={red:0,amber:1,green:2};
+    const prioritised=[...residents].sort((a,b)=>(priorityOrder[a.level]??3)-(priorityOrder[b.level]??3));
+    $('overviewResidents').replaceChildren(...prioritised.map(residentCard));$('allResidents').replaceChildren(...prioritised.map(residentCard));
     renderAlerts($('overviewAlerts'),alerts.slice(0,4));renderAlerts($('allAlerts'),alerts);
   }
   async function poll(){
