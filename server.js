@@ -7,9 +7,10 @@ let state = fresh();
 try { state = { ...state, ...JSON.parse(fs.readFileSync(file)) }; } catch (e) { if (e.code!=='ENOENT') console.error('Could not load saved state',e.message); }
 const save = () => { fs.writeFileSync(file+'.tmp',JSON.stringify(state)); fs.renameSync(file+'.tmp',file); };
 setInterval(()=>{ view(state,Date.now()); save(); },5000);
-let demoTimer = null, demoStep = 0, demoFallSent = false;
+let demoTimer = null, demoStep = 0, demoFallSent = false, demoHoldUntil = 0;
 function demoTick(){
-  const now=Date.now(), stamp=new Date(now).toISOString();
+  const now=Date.now(); if(now<demoHoldUntil)return;
+  const stamp=new Date(now).toISOString();
   const paths=[
     [{x:80,y:75},{x:300,y:155},{x:500,y:270}],
     [{x:115,y:150},{x:320,y:150},{x:470,y:250}],
@@ -31,6 +32,16 @@ function demoTick(){
 }
 function startDemo(){if(demoTimer)return;state=fresh();demoStep=0;demoFallSent=false;demoTick();demoTimer=setInterval(demoTick,5000);}
 function stopDemo(){if(demoTimer){clearInterval(demoTimer);demoTimer=null;}}
+function resetDemo(){stopDemo();state=fresh();demoStep=0;demoFallSent=false;demoHoldUntil=0;startDemo();}
+function runScenario(kind){
+  if(!demoTimer)startDemo();
+  const now=Date.now(),stamp=new Date(now).toISOString();demoHoldUntil=now+15000;
+  if(kind==='fall')return apply(state,{type:'fall_detected',deviceId:'wearable-02',occurredAt:stamp,position:{x:320,y:155}},now);
+  if(kind==='door_open')return apply(state,{type:'state_change',deviceId:'B-door',state:'open',time:stamp},now);
+  if(kind==='outside')return apply(state,{type:'state_change',deviceId:'wearable-03',position:{x:620,y:160},time:stamp},now);
+  if(kind==='door_closed')return apply(state,{type:'state_change',deviceId:'B-door',state:'closed',time:stamp},now);
+  return false;
+}
 
 
 http.createServer((req,res)=>{
@@ -48,12 +59,14 @@ http.createServer((req,res)=>{
   if (req.method==='GET' && url==='/api/demo/status') return send(200,JSON.stringify({running:!!demoTimer}));
   if (req.method==='POST' && url==='/api/demo/start') { startDemo(); return send(200,JSON.stringify({running:true})); }
   if (req.method==='POST' && url==='/api/demo/stop') { stopDemo(); return send(200,JSON.stringify({running:false})); }
-  if (req.method!=='POST' || !['/api/feed','/api/ack'].includes(url)) return send(404,'{}');
+  if (req.method!=='POST' || !['/api/feed','/api/ack','/api/demo/scenario','/api/demo/reset'].includes(url)) return send(404,'{}');
   let body='';
   req.on('data',c=>{ body+=c; if (body.length>100000) req.destroy(); });
   req.on('end',()=>{
     try {
       const msg = JSON.parse(body);
+      if (url==='/api/demo/reset') { resetDemo(); return send(200,JSON.stringify({running:true})); }
+      if (url==='/api/demo/scenario') { if(!['fall','door_open','door_closed','outside'].includes(msg.scenario)) return send(400,'{}'); if(!runScenario(msg.scenario)) return send(400,'{}'); save(); return send(200,JSON.stringify({running:true,scenario:msg.scenario})); }
       if (url==='/api/ack') {
         if (!Object.hasOwn(state.alerts,msg.id)) return send(404,'{}');
         state.alerts[msg.id].ack = Date.now(); save();
