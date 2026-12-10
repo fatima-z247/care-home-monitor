@@ -24,6 +24,7 @@
   document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
   document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.go)));
   $('refreshButton').addEventListener('click',()=>{poll();showToast('Checking for the latest device data…');});
+  $('demoButton').addEventListener('click',async()=>{const starting=$('demoButton').dataset.running!=='true';$('demoButton').disabled=true;try{const response=await fetch(starting?'/api/demo/start':'/api/demo/stop',{method:'POST'});if(!response.ok)throw new Error('Demo control failed');showToast(starting?'Virtual sensor simulation started.':'Virtual sensor simulation stopped.');await poll();}catch(error){showToast('Could not change demo mode. Please try again.');}finally{$('demoButton').disabled=false;}});
   function statusWord(level){return level==='green'?'No current concern':level==='red'?'Act now':level==='amber'?'Check resident':'Awaiting data';}
   function statusClass(level){return ['green','amber','red'].includes(level)?level:'unknown';}
   function addSvg(parent,tag,attrs,text){const n=document.createElementNS('http://www.w3.org/2000/svg',tag);Object.entries(attrs||{}).forEach(([k,v])=>n.setAttribute(k,v));if(text!==undefined)n.textContent=text;parent.appendChild(n);return n;}
@@ -87,6 +88,7 @@
   function draw(data){
     latest=data;
     const connected=!!data.live;
+    $('demoLabel').textContent=data.demo?'SIMULATED DATA':'SIMULATION OFF';$('demoLabel').classList.toggle('active',!!data.demo);$('demoButton').textContent=data.demo?'Stop demo':'Start demo';$('demoButton').dataset.running=String(!!data.demo);
     $('connectionPill').className='live-pill '+(connected?'connected':'lost');
     $('connectionLabel').textContent=connected?'Live feed connected':'Live feed lost';
     $('feedStat').textContent=connected?'Live':'Offline';
@@ -101,6 +103,8 @@
     $('attentionHint').textContent=connected?(needs?'Residents needing a check':'No current concerns reported'):'Awaiting live readings';
     const banner=$('safetyBanner');banner.className='safety-banner'+(alerts.some(a=>String(a.text).toLowerCase().includes('fall'))?' is-red':connected&&needs===0?' is-safe':'');
     const bannerTitle=banner.querySelector('strong'),bannerText=banner.querySelector('p'),bannerTag=banner.querySelector('.banner-tag');
+    if(data.demo){bannerTitle.textContent='SIMULATION MODE — readings are fictional';bannerText.textContent='Virtual residents and sensor events are being generated for this presentation. They do not represent real people or real monitoring.';bannerTag.textContent='DEMO ONLY';}
+    else 
     if(!connected){bannerTitle.textContent='Live feed lost — check residents in person';bannerText.textContent='The latest device data is more than 20 seconds old or has not arrived. Follow normal in-person checking procedures.';bannerTag.textContent='ACTION REQUIRED';}
     else if(alerts.some(a=>String(a.text).toLowerCase().includes('fall'))){bannerTitle.textContent='Possible fall alert — check immediately';bannerText.textContent='A wearable has reported a possible fall. This is not confirmation; a staff member must check the resident in person.';bannerTag.textContent='URGENT CHECK';}
     else if(needs){bannerTitle.textContent='Some residents need attention';bannerText.textContent='Review the resident cards and open alerts, then follow your care-home procedures.';bannerTag.textContent='REVIEW';}
