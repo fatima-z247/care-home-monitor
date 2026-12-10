@@ -9,9 +9,16 @@ const save = () => { fs.writeFileSync(file+'.tmp',JSON.stringify(state)); fs.ren
 setInterval(()=>{ view(state,Date.now()); save(); },5000);
 
 http.createServer((req,res)=>{
-  const send = (code,body,type='application/json') => { res.writeHead(code,{'content-type':type,'cache-control':'no-store'}); res.end(body); };
-  const url = req.url.split('?')[0];
+  const send = (code,body,type='application/json') => { res.writeHead(code,{'content-type':type,'cache-control':'no-store','x-content-type-options':'nosniff'}); res.end(body); };
+  const url = decodeURIComponent(req.url.split('?')[0]);
   if (req.method==='GET' && url==='/') return send(200,fs.readFileSync(path.join(__dirname,'public/index.html')),'text/html; charset=utf-8');
+  if (req.method==='GET' && url.startsWith('/assets/')) {
+    const publicDir = path.resolve(__dirname,'public');
+    const target = path.resolve(publicDir,'.'+url);
+    if (!target.startsWith(publicDir + path.sep)) return send(403,'Not allowed','text/plain; charset=utf-8');
+    const types = {'.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'};
+    return fs.readFile(target,(err,data)=>err ? send(404,'Not found','text/plain; charset=utf-8') : send(200,data,types[path.extname(target)]||'application/octet-stream'));
+  }
   if (req.method==='GET' && url==='/api/state') return send(200,JSON.stringify(view(state,Date.now())));
   if (req.method!=='POST' || !['/api/feed','/api/ack'].includes(url)) return send(404,'{}');
   let body='';
