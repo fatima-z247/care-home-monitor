@@ -17,7 +17,7 @@ const validPos = p => Number.isFinite(p?.x) && Number.isFinite(p?.y);
 
 function setDevice(s,id,value,at){
   const old = s.devices[id];
-  if (old && at < old.at) return;           // ignore late, older messages
+  if (old && at < old.at) return;
   s.devices[id] = { value, at };
   if (!id.endsWith('-pillbox') || value!=='open' || !old || old.value==='open') return;
   const person = PEOPLE.find(p=>p.room===id[0]), t = local(at);
@@ -77,6 +77,6 @@ function view(s,now){
     return { ...p, position:pos??null, where, ...room, meds, level: red.length?'red':amber.length?'amber':'green', reasons:[...red,...amber] };
   });
   const alerts = Object.entries(s.alerts).filter(([,a])=>!a.ack).map(([id,a])=>({id,...a})).sort((a,b)=>b.at-a.at);
-  return { now, live, residents, alerts };
+  return { now, live, lastData:s.lastData, residents, alerts };
 }
 module.exports = { PEOPLE, fresh, apply, view };
